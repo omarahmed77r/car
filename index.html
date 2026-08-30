@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>City Drive - عالم مفتوح للقيادة</title>
+    <!-- Tailwind CSS for UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for 3D Graphics -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* لمنع التمرير أثناء اللعب */
+            font-family: 'Cairo', sans-serif;
+            background-color: #0f172a;
+            color: white;
+            user-select: none;
+        }
+
+        /* تنسيقات النيون */
+        .neon-text {
+            text-shadow: 0 0 10px #38bdf8, 0 0 20px #38bdf8, 0 0 40px #0284c7;
+        }
+        .neon-border {
+            box-shadow: 0 0 10px #38bdf8, inset 0 0 10px #38bdf8;
+            border-color: #38bdf8;
+        }
+        .neon-btn {
+            transition: all 0.3s ease;
+        }
+        .neon-btn:hover {
+            box-shadow: 0 0 15px #38bdf8, inset 0 0 10px #38bdf8;
+            transform: translateY(-2px);
+        }
+
+        /* صفحة البداية */
+        #landing-page {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            overflow-y: auto;
+            background: linear-gradient(rgba(15, 23, 42, 0.9), rgba(15, 23, 42, 0.9)), url('https://images.unsplash.com/photo-1511527661048-7fe73d85e9a4?q=80&w=1920&auto=format&fit=crop') center/cover;
+            z-index: 50;
+        }
+
+        /* حاوية اللعبة */
+        #game-container {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: none;
+            z-index: 10;
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none; /* للسماح بالضغط على اللعبة تحتها */
+            z-index: 20;
+        }
+
+        .hud-element {
+            pointer-events: auto;
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid #38bdf8;
+            backdrop-filter: blur(4px);
+            border-radius: 8px;
+        }
+
+        /* أزرار اللمس للموبايل */
+        #touch-controls {
+            display: none;
+            position: absolute;
+            bottom: 20px;
+            left: 0; right: 0;
+            padding: 0 20px;
+            pointer-events: none;
+            z-index: 30;
+            justify-content: space-between;
+        }
+        @media (max-width: 768px) {
+            #touch-controls { display: flex; }
+            #landing-page { padding-bottom: 50px; }
+        }
+
+        .touch-btn {
+            pointer-events: auto;
+            width: 60px;
+            height: 60px;
+            background: rgba(56, 189, 248, 0.2);
+            border: 2px solid #38bdf8;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: #38bdf8;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .touch-btn:active { background: rgba(56, 189, 248, 0.5); }
+        .pedal { width: 70px; height: 90px; border-radius: 12px; }
+
+        /* خريطة صغيرة مصغرة (شكلية) */
+        #minimap {
+            width: 120px; height: 120px;
+            border-radius: 50%;
+            border: 2px solid #38bdf8;
+            background: rgba(0,0,0,0.5);
+            position: relative;
+            overflow: hidden;
+        }
+        #minimap-player {
+            width: 8px; height: 8px;
+            background: #ef4444;
+            border-radius: 50%;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 5px red;
+        }
+
+        /* قائمة التوقف المؤقت / الإعدادات */
+        #pause-menu {
+            display: none;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 40;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Landing Page -->
+    <div id="landing-page" class="flex flex-col items-center py-10 px-4">
+        <header class="text-center mb-12">
+            <h1 class="text-6xl md:text-8xl font-black italic tracking-wider neon-text mb-2">CITY DRIVE</h1>
+            <p class="text-xl md:text-2xl text-gray-300">عالم مفتوح.. سيارتك.. طريقك.</p>
+        </header>
+
+        <button id="btn-play" class="neon-btn border-2 border-sky-400 text-sky-400 font-bold text-3xl py-4 px-12 rounded-full mb-16 uppercase tracking-widest animate-pulse">
+            Play Now
+        </button>
+
+        <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            
+            <!-- OVERVIEW SECTION -->
+            <div class="bg-slate-800/80 p-6 rounded-xl border border-sky-900 neon-border">
+                <h2 class="text-3xl font-bold text-sky-400 mb-4 border-b border-sky-800 pb-2">OVERVIEW</h2>
+                <p class="text-lg leading-relaxed text-gray-200">
+                    لعبة قيادة حرة داخل مدينة مفتوحة، تمنح اللاعب تجربة قيادة واستكشاف بدون مهمات أو أهداف إجبارية. اختر طريقك، قد السيارة، واستمتع بالتجول داخل المدينة بحرية تامة.
+                </p>
+                <p class="text-sm text-gray-400 mt-4">* لا توجد مراحل، لا توجد قصة، فقط أنت والمدينة.</p>
+            </div>
+
+            <!-- Features -->
+            <div class="bg-slate-800/80 p-6 rounded-xl border border-sky-900">
+                <h2 class="text-3xl font-bold text-sky-400 mb-4 border-b border-sky-800 pb-2">المميزات (Features)</h2>
+                <ul class="list-disc list-inside text-lg text-gray-200 space-y-2">
+                    <li>مدينة ضخمة مفتوحة للاستكشاف.</li>
+                    <li>فيزياء قيادة ممتعة.</li>
+                    <li>نظام طقس ووقت ديناميكي (نهار/ليل/مطر).</li>
+                    <li>دعم كامل لأجهزة الكمبيوتر والجوال.</li>
+                    <li>تصوير من منظور الشخص الثالث (Third Person).</li>
+                </ul>
+            </div>
+
+            <!-- Controls -->
+            <div class="bg-slate-800/80 p-6 rounded-xl border border-sky-900 md:col-span-2">
+                <h2 class="text-3xl font-bold text-sky-400 mb-4 border-b border-sky-800 pb-2 text-center">التحكم (Controls)</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-lg">
+                    <div>
+                        <h3 class="font-bold text-sky-300 mb-2">الكمبيوتر:</h3>
+                        <p><span class="inline-block w-24 font-bold text-sky-500">W / ⬆️</span> تسارع (بنزين)</p>
+                        <p><span class="inline-block w-24 font-bold text-sky-500">S / ⬇️</span> فرامل / رجوع للخلف</p>
+                        <p><span class="inline-block w-24 font-bold text-sky-500">A / ⬅️</span> يسار</p>
+                        <p><span class="inline-block w-24 font-bold text-sky-500">D / ➡️</span> يمين</p>
+                        <p><span class="inline-block w-24 font-bold text-sky-500">Space</span> فرامل اليد (Handbrake)</p>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sky-300 mb-2">الجوال (Touch):</h3>
+                        <p>استخدم أزرار الدواسات على اليمين للتسارع والفرملة.</p>
+                        <p>استخدم أسهم التوجيه على اليسار للتحكم في عجلة القيادة.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Container -->
+    <div id="game-container">
+        <!-- The WebGL Canvas will be injected here by Three.js -->
+    </div>
+
+    <!-- HUD (Heads Up Display) -->
+    <div id="hud" class="hidden">
+        <!-- Top Right: Speed & Gear -->
+        <div class="hud-element absolute top-4 right-4 p-4 text-center min-w-[120px]">
+            <div class="text-sm text-gray-400 mb-1">السرعة</div>
+            <div class="text-4xl font-bold text-sky-400" id="speed-display">0</div>
+            <div class="text-xs text-gray-400 mt-1">KM/H</div>
+        </div>
+
+        <!-- Top Left: Minimap & Buttons -->
+        <div class="absolute top-4 left-4 flex flex-col gap-4">
+            <div class="hud-element p-2" id="minimap">
+                <div id="minimap-player"></div>
+                <!-- اتجاه البوصلة للزينة -->
+                <div class="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] text-gray-400">N</div>
+            </div>
+            
+            <button id="btn-camera" class="hud-element p-2 text-sm text-white hover:bg-sky-700">
+                📷 الكاميرا
+            </button>
+            <button id="btn-pause" class="hud-element p-2 text-sm text-white hover:bg-sky-700">
+                ⏸️ إيقاف / إعدادات
+            </button>
+        </div>
+    </div>
+
+    <!-- Touch Controls -->
+    <div id="touch-controls">
+        <!-- Steering (Left) -->
+        <div class="flex gap-2 items-end mb-4">
+            <button class="touch-btn" id="btn-left">⬅️</button>
+            <button class="touch-btn" id="btn-right">➡️</button>
+        </div>
+        <!-- Pedals (Right) -->
+        <div class="flex gap-4 items-end mb-4">
+            <button class="touch-btn pedal bg-red-900/30 border-red-500 text-red-500" id="btn-brake">⏬</button>
+            <button class="touch-btn pedal bg-green-900/30 border-green-500 text-green-500" id="btn-accel">⏫</button>
+        </div>
+    </div>
+
+    <!-- Pause / Settings Menu -->
+    <div id="pause-menu" class="hud-element p-8 w-80 text-center">
+        <h2 class="text-2xl font-bold text-sky-400 mb-6">قائمة الإيقاف</h2>
+        
+        <div class="mb-4 text-right">
+            <label class="block text-sm mb-1 text-gray-300">الوقت:</label>
+            <select id="setting-time" class="w-full bg-slate-800 text-white p-2 rounded border border-sky-800">
+                <option value="day">نهار</option>
+                <option value="sunset">غروب</option>
+                <option value="night">ليل</option>
+            </select>
+        </div>
+
+        <div class="mb-6 text-right">
+            <label class="block text-sm mb-1 text-gray-300">الطقس:</label>
+            <select id="setting-weather" class="w-full bg-slate-800 text-white p-2 rounded border border-sky-800">
+                <option value="clear">صافي</option>
+                <option value="rain">ممطر</option>
+            </select>
+        </div>
+
+        <button id="btn-resume" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold py-2 px-4 rounded mb-2">
+            متابعة القيادة
+        </button>
+        <button id="btn-quit" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded">
+            خروج للرئيسية
+        </button>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // === State Management ===
+        const state = {
+            isPlaying: false,
+            isPaused: false,
+            settings: {
+                time: localStorage.getItem('citydrive_time') || 'day',
+                weather: localStorage.getItem('citydrive_weather') || 'clear',
+                cameraMode: parseInt(localStorage.getItem('citydrive_camera')) || 0 // 0: Close, 1: Far, 2: Top
+            },
+            keys: {
+                forward: false, backward: false, left: false, right: false, brake: false
+            }
+        };
+
+        // === UI Elements ===
+        const landingPage = document.getElementById('landing-page');
+        const gameContainer = document.getElementById('game-container');
+        const hud = document.getElementById('hud');
+        const pauseMenu = document.getElementById('pause-menu');
+        const speedDisplay = document.getElementById('speed-display');
+        const touchControls = document.getElementById('touch-controls');
+
+        // === Three.js Variables ===
+        let scene, camera, renderer;
+        let car, carBody;
+        let cityBlocks = [];
+        let rainParticles = null;
+        let dirLight, ambientLight;
+        let clock = new THREE.Clock();
+        
+        // Physics variables
+        let speed = 0;
+        const maxSpeed = 1.5;
+        const maxReverseSpeed = -0.5;
+        const acceleration = 0.02;
+        const deceleration = 0.01;
+        const brakePower = 0.05;
+        let steeringAngle = 0;
+        const maxSteering = 0.04;
+        let carAngle = Math.PI; // البدء متجه للأسفل
+
+        // City Settings
+        const cityGridSize = 30; // 30x30 مربعات المدينة
+        const blockSize = 40;
+        const roadWidth = 12;
+
+        // === Initialization ===
+        function initThreeJS() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB); // لون مبدئي
+            scene.fog = new THREE.Fog(0x87CEEB, 50, 400);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            gameContainer.appendChild(renderer.domElement);
+
+            // Lights
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(100, 200, 50);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 0.5;
+            dirLight.shadow.camera.far = 500;
+            const d = 200;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            buildCity();
+            createCar();
+            setupWeather();
+            applySettings();
+
+            // Resize Event
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        // === Environment Builder ===
+        function buildCity() {
+            // الأرضية الكلية (أسفلت)
+            const groundGeo = new THREE.PlaneGeometry(cityGridSize * blockSize, cityGridSize * blockSize);
+            const groundMat = new THREE.MeshStandardMaterial({ 
+                color: 0x222222, 
+                roughness: 0.8 
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // مواد المباني بألوان مختلفة
+            const buildingMats = [
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }), // Slate
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }), // Darker Slate
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }), // Very Dark
+                new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })  // Lighter
+            ];
+
+            const sidewalkGeo = new THREE.BoxGeometry(blockSize - roadWidth, 0.5, blockSize - roadWidth);
+            const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af }); // Gray
+
+            // بناء المدينة بشكل شبكي
+            const offset = (cityGridSize * blockSize) / 2;
+
+            for (let x = 0; x < cityGridSize; x++) {
+                for (let z = 0; z < cityGridSize; z++) {
+                    // ترك بعض الأماكن كتقاطعات مفتوحة أو حدائق
+                    if (Math.random() < 0.1) continue;
+
+                    const posX = (x * blockSize) - offset + (blockSize/2);
+                    const posZ = (z * blockSize) - offset + (blockSize/2);
+
+                    // إضافة رصيف
+                    const sidewalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+                    sidewalk.position.set(posX, 0.25, posZ);
+                    sidewalk.receiveShadow = true;
+                    scene.add(sidewalk);
+
+                    // إضافة مبنى
+                    const bWidth = blockSize - roadWidth - 2;
+                    const bDepth = blockSize - roadWidth - 2;
+                    // ارتفاع عشوائي للمبنى ليعطي شكل واقعي
+                    const bHeight = 10 + Math.random() * 40; 
+                    
+                    const buildingGeo = new THREE.BoxGeometry(bWidth, bHeight, bDepth);
+                    const bMat = buildingMats[Math.floor(Math.random() * buildingMats.length)];
+                    const building = new THREE.Mesh(buildingGeo, bMat);
+                    
+                    building.position.set(posX, bHeight/2 + 0.5, posZ);
+                    building.castShadow = true;
+                    building.receiveShadow = true;
+                    scene.add(building);
+
+                    // تخزين بيانات المبنى للتصادم
+                    cityBlocks.push({
+                        minX: posX - bWidth/2,
+                        maxX: posX + bWidth/2,
+                        minZ: posZ - bDepth/2,
+                        maxZ: posZ + bDepth/2
+                    });
+                }
+            }
+        }
+
+        // === Car Builder ===
+        function createCar() {
+            car = new THREE.Group();
+            
+            // جسم السيارة
+            const bodyGeo = new THREE.BoxGeometry(2, 0.8, 4.5);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.6 }); // أحمر
+            carBody = new THREE.Mesh(bodyGeo, bodyMat);
+            carBody.position.y = 0.7;
+            carBody.castShadow = true;
+            car.add(carBody);
+
+            // كابينة السيارة (الزجاج)
+            const cabinGeo = new THREE.BoxGeometry(1.8, 0.7, 2.2);
+            const cabinMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
+            const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+            cabin.position.set(0, 1.4, -0.2);
+            cabin.castShadow = true;
+            car.add(cabin);
+
+            // الإضاءة الأمامية
+            const headlightGeo = new THREE.BoxGeometry(1.8, 0.2, 0.2);
+            const headlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const headlight = new THREE.Mesh(headlightGeo, headlightMat);
+            headlight.position.set(0, 0.7, 2.25);
+            car.add(headlight);
+
+            // الإضاءة الخلفية
+            const taillightGeo = new THREE.BoxGeometry(1.8, 0.2, 0.2);
+            const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            const taillight = new THREE.Mesh(taillightGeo, taillightMat);
+            taillight.position.set(0, 0.7, -2.25);
+            car.add(taillight);
+
+            // العجلات (شكلية للتصميم)
+            const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 16);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+            
+            const positions = [
+                [-1, 0.4, 1.5], [1, 0.4, 1.5],
+                [-1, 0.4, -1.5], [1, 0.4, -1.5]
+            ];
+            
+            positions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(pos[0], pos[1], pos[2]);
+                wheel.castShadow = true;
+                car.add(wheel);
+            });
+
+            // وضع السيارة في منتصف الشارع
+            car.position.set(0, 0, 0);
+            scene.add(car);
+        }
+
+        // === Weather System ===
+        function setupWeather() {
+            // تجهيز نظام المطر
+            const rainCount = 10000;
+            const rainGeo = new THREE.BufferGeometry();
+            const rainPositions = new Float32Array(rainCount * 3);
+            
+            for(let i=0; i<rainCount; i++) {
+                rainPositions[i*3] = Math.random() * 400 - 200; // x
+                rainPositions[i*3+1] = Math.random() * 200;     // y
+                rainPositions[i*3+2] = Math.random() * 400 - 200; // z
+            }
+            
+            rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+            const rainMat = new THREE.PointsMaterial({
+                color: 0xaaaaaa,
+                size: 0.1,
+                transparent: true
+            });
+            
+            rainParticles = new THREE.Points(rainGeo, rainMat);
+            scene.add(rainParticles);
+            rainParticles.visible = false;
+        }
+
+        // === Settings Applier (Time/Weather) ===
+        function applySettings() {
+            const time = state.settings.time;
+            const weather = state.settings.weather;
+
+            let bgColor, fogColor, lightIntensity, ambientIntensity;
+
+            // Time Logic
+            if (time === 'day') {
+                bgColor = 0x87CEEB; // أزرق سماوي
+                lightIntensity = 1.0;
+                ambientIntensity = 0.6;
+                dirLight.position.set(100, 200, 50);
+            } else if (time === 'sunset') {
+                bgColor = 0xff8c00; // برتقالي غروب
+                lightIntensity = 0.6;
+                ambientIntensity = 0.3;
+                dirLight.position.set(200, 50, 50);
+            } else if (time === 'night') {
+                bgColor = 0x050510; // كحلي غامق
+                lightIntensity = 0.1;
+                ambientIntensity = 0.1;
+                dirLight.position.set(100, 200, 50); // قمر
+            }
+
+            // Weather Modifier
+            if (weather === 'rain') {
+                bgColor = (time === 'night') ? 0x020205 : 0x556677; // رمادي غائم
+                rainParticles.visible = true;
+                lightIntensity *= 0.5;
+            } else {
+                rainParticles.visible = false;
+            }
+
+            fogColor = bgColor;
+            scene.background = new THREE.Color(bgColor);
+            scene.fog.color.setHex(fogColor);
+            
+            // Adjust fog distance based on weather
+            scene.fog.near = weather === 'rain' ? 20 : 50;
+            scene.fog.far = weather === 'rain' ? 200 : 400;
+
+            dirLight.intensity = lightIntensity;
+            ambientLight.intensity = ambientIntensity;
+
+            // حفظ في LocalStorage
+            localStorage.setItem('citydrive_time', time);
+            localStorage.setItem('citydrive_weather', weather);
+            localStorage.setItem('citydrive_camera', state.settings.cameraMode);
+        }
+
+        // === Input Handling ===
+        document.addEventListener('keydown', (e) => {
+            if(!state.isPlaying) return;
+            switch(e.code) {
+                case 'KeyW': case 'ArrowUp': state.keys.forward = true; break;
+                case 'KeyS': case 'ArrowDown': state.keys.backward = true; break;
+                case 'KeyA': case 'ArrowLeft': state.keys.left = true; break;
+                case 'KeyD': case 'ArrowRight': state.keys.right = true; break;
+                case 'Space': state.keys.brake = true; break;
+                case 'Escape': togglePause(); break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            switch(e.code) {
+                case 'KeyW': case 'ArrowUp': state.keys.forward = false; break;
+                case 'KeyS': case 'ArrowDown': state.keys.backward = false; break;
+                case 'KeyA': case 'ArrowLeft': state.keys.left = false; break;
+                case 'KeyD': case 'ArrowRight': state.keys.right = false; break;
+                case 'Space': state.keys.brake = false; break;
+            }
+        });
+
+        // Touch Setup
+        const addTouch = (elemId, keyMap) => {
+            const el = document.getElementById(elemId);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); state.keys[keyMap] = true; });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); state.keys[keyMap] = false; });
+        };
+        addTouch('btn-accel', 'forward');
+        addTouch('btn-brake', 'backward');
+        addTouch('btn-left', 'left');
+        addTouch('btn-right', 'right');
+
+        // === Game Loop & Physics ===
+        function updatePhysics() {
+            // التسارع والفرامل
+            if (state.keys.forward) {
+                speed += acceleration;
+            } else if (state.keys.backward) {
+                speed -= acceleration; // يعمل كفرامل ثم كرجوع للخلف
+            } else {
+                // احتكاك طبيعي لتقليل السرعة
+                if (speed > 0) speed -= deceleration;
+                if (speed < 0) speed += deceleration;
+            }
+
+            // فرامل اليد
+            if (state.keys.brake) {
+                if (speed > 0) speed -= brakePower;
+                if (speed < 0) speed += brakePower;
+            }
+
+            // إيقاف تام عند السرعات المنخفضة جداً لتجنب الانزلاق المستمر
+            if (Math.abs(speed) < deceleration) speed = 0;
+
+            // حدود السرعة
+            speed = Math.max(maxReverseSpeed, Math.min(maxSpeed, speed));
+
+            // التوجيه (يعمل فقط إذا كانت السيارة تتحرك)
+            if (Math.abs(speed) > 0.05) {
+                const turnFactor = (speed > 0) ? 1 : -1; // عكس التوجيه عند الرجوع للخلف
+                // توجيه أبطأ في السرعات العالية لمحاكاة الواقع
+                const currentMaxSteering = maxSteering * (1.5 - Math.abs(speed)/maxSpeed);
+                
+                if (state.keys.left) steeringAngle += currentMaxSteering;
+                if (state.keys.right) steeringAngle -= currentMaxSteering;
+            }
+            
+            // عودة الدركسيون للوضع الطبيعي تدريجياً
+            steeringAngle *= 0.85;
+            carAngle += steeringAngle * (speed > 0 ? 1 : -1);
+            car.rotation.y = carAngle;
+
+            // حساب الموضع الجديد
+            const dx = Math.sin(carAngle) * speed;
+            const dz = Math.cos(carAngle) * speed;
+            
+            const nextX = car.position.x + dx;
+            const nextZ = car.position.z + dz;
+
+            // فحص التصادم مع المباني
+            let collision = false;
+            // إعطاء مساحة أمان للسيارة (2 وحدات)
+            const safeDist = 2; 
+            
+            // للحفاظ على الأداء، نبحث فقط في المباني القريبة
+            for (let i = 0; i < cityBlocks.length; i++) {
+                const b = cityBlocks[i];
+                // تخطي المباني البعيدة
+                if (Math.abs(b.minX - nextX) > blockSize * 2 || Math.abs(b.minZ - nextZ) > blockSize * 2) continue;
+
+                if (nextX + safeDist > b.minX && nextX - safeDist < b.maxX &&
+                    nextZ + safeDist > b.minZ && nextZ - safeDist < b.maxZ) {
+                    collision = true;
+                    break;
+                }
+            }
+
+            // حدود خريطة المدينة الخارجية
+            const limit = (cityGridSize * blockSize) / 2 - blockSize;
+            if (Math.abs(nextX) > limit || Math.abs(nextZ) > limit) {
+                collision = true;
+            }
+
+            if (collision) {
+                speed = 0; // توقف تام عند الاصطدام
+                // ارتداد خفيف
+                car.position.x -= dx * 0.5;
+                car.position.z -= dz * 0.5;
+            } else {
+                car.position.x = nextX;
+                car.position.z = nextZ;
+            }
+        }
+
+        function updateCamera() {
+            // إعدادات الكاميرا المختلفة
+            let camOffset, camLookAt;
+
+            if (state.settings.cameraMode === 0) { // Close Third Person
+                camOffset = new THREE.Vector3(0, 4, -8);
+                camLookAt = new THREE.Vector3(0, 0, 5);
+            } else if (state.settings.cameraMode === 1) { // Far Third Person
+                camOffset = new THREE.Vector3(0, 8, -15);
+                camLookAt = new THREE.Vector3(0, 0, 10);
+            } else { // Top Down
+                camOffset = new THREE.Vector3(0, 30, -5);
+                camLookAt = new THREE.Vector3(0, 0, 5);
+            }
+
+            // تطبيق دوران السيارة على موضع الكاميرا
+            camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), carAngle);
+            camLookAt.applyAxisAngle(new THREE.Vector3(0, 1, 0), carAngle);
+
+            const targetPos = car.position.clone().add(camOffset);
+            const lookAtTarget = car.position.clone().add(camLookAt);
+
+            // تحريك ناعم للكاميرا (Lerp)
+            camera.position.lerp(targetPos, 0.1);
+            camera.lookAt(lookAtTarget);
+        }
+
+        function updateHUD() {
+            // تحديث السرعة المكتوبة
+            // تحويل السرعة الوهمية لسرعة حقيقية تقريبية كم/س
+            const displaySpeed = Math.abs(Math.floor(speed * 120)); 
+            speedDisplay.innerText = displaySpeed;
+
+            // تحديث خريطة صغيرة
+            // تحويل موقع السيارة في الـ 3D لنسبة مئوية في الـ Minimap
+            const mapSize = (cityGridSize * blockSize);
+            const xPercent = (car.position.x / mapSize) * 100 + 50;
+            const zPercent = (car.position.z / mapSize) * 100 + 50;
+            
+            const mmPlayer = document.getElementById('minimap-player');
+            // تأكد من البقاء داخل حدود الخريطة الدائرية
+            mmPlayer.style.left = `${Math.max(10, Math.min(90, xPercent))}%`;
+            mmPlayer.style.top = `${Math.max(10, Math.min(90, zPercent))}%`;
+            mmPlayer.style.transform = `translate(-50%, -50%) rotate(${-carAngle + Math.PI}rad)`;
+        }
+
+        function updateWeatherAnimation() {
+            if (state.settings.weather === 'rain' && rainParticles) {
+                const positions = rainParticles.geometry.attributes.position.array;
+                for(let i=1; i<positions.length; i+=3) {
+                    positions[i] -= 2; // سرعة سقوط المطر
+                    if(positions[i] < 0) {
+                        positions[i] = 200; // إعادة للقمة
+                    }
+                }
+                rainParticles.geometry.attributes.position.needsUpdate = true;
+                
+                // تحريك كتلة المطر مع الكاميرا لتبقى مرئية
+                rainParticles.position.x = car.position.x;
+                rainParticles.position.z = car.position.z;
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (state.isPlaying && !state.isPaused) {
+                updatePhysics();
+                updateCamera();
+                updateHUD();
+                updateWeatherAnimation();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // === Events & UI Flow ===
+        function startGame() {
+            landingPage.style.display = 'none';
+            gameContainer.style.display = 'block';
+            hud.style.display = 'block';
+            hud.classList.remove('hidden');
+            
+            if(!scene) {
+                initThreeJS();
+                animate();
+            }
+            
+            state.isPlaying = true;
+            state.isPaused = false;
+        }
+
+        function togglePause() {
+            if(!state.isPlaying) return;
+            state.isPaused = !state.isPaused;
+            
+            if (state.isPaused) {
+                pauseMenu.style.display = 'block';
+                document.getElementById('setting-time').value = state.settings.time;
+                document.getElementById('setting-weather').value = state.settings.weather;
+            } else {
+                pauseMenu.style.display = 'none';
+            }
+        }
+
+        function toggleCamera() {
+            state.settings.cameraMode = (state.settings.cameraMode + 1) % 3;
+            applySettings();
+        }
+
+        function onWindowResize() {
+            if(camera && renderer) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+
+        // Button Listeners
+        document.getElementById('btn-play').addEventListener('click', startGame);
+        document.getElementById('btn-pause').addEventListener('click', togglePause);
+        document.getElementById('btn-camera').addEventListener('click', toggleCamera);
+        
+        document.getElementById('btn-resume').addEventListener('click', togglePause);
+        
+        document.getElementById('btn-quit').addEventListener('click', () => {
+            location.reload(); // أسهل طريقة لإعادة ضبط كل شيء والعودة للرئيسية
+        });
+
+        // Settings Listeners
+        document.getElementById('setting-time').addEventListener('change', (e) => {
+            state.settings.time = e.target.value;
+            applySettings();
+        });
+        document.getElementById('setting-weather').addEventListener('change', (e) => {
+            state.settings.weather = e.target.value;
+            applySettings();
+        });
+
+    </script>
+</body>
+                  </html>
